@@ -1,14 +1,14 @@
 import express from "express";
 import rateLimit from "express-rate-limit";
-import Anthropic from "@anthropic-ai/sdk";
+import { GoogleGenAI } from "@google/genai";
 
 const app = express();
 app.set("trust proxy", 1); // ถ้าอยู่หลัง Nginx/Cloudflare/Render ฯลฯ
 app.use(express.json({ limit: "25mb" }));
 app.use(express.static("public"));
 
-const client = new Anthropic(); // อ่าน ANTHROPIC_API_KEY จาก environment
-const MODEL = process.env.MODEL || "claude-sonnet-5-5";
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const MODEL = process.env.MODEL || "gemini-3.5-flash";
 
 const SYSTEM = `คุณคือ NOVI (โนวี่) ผู้ช่วย AI ที่เปิดให้ทุกคนใช้ฟรี เป็นหุ่นยนต์มาสคอตสีขาว-น้ำเงินที่เป็นมิตร
 ตอบได้ทุกเรื่อง ให้ความรู้ อธิบาย วิเคราะห์ เขียนโค้ด สรุปเอกสาร อ่านและวิเคราะห์รูปภาพและไฟล์ PDF ได้
@@ -25,7 +25,7 @@ const SYSTEM = `คุณคือ NOVI (โนวี่) ผู้ช่วย 
 
 const limiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  limit: Number(process.env.RATE_LIMIT_PER_HOUR || 40),
+  limit: Number(process.env.RATE_LIMIT_PER_HOUR || 20),
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "ใช้งานบ่อยเกินไปแล้ว รอสักพักแล้วลองใหม่นะครับ" },
@@ -33,17 +33,15 @@ const limiter = rateLimit({
 
 const IMG = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
-function toApiMessages(messages) {
-  return messages.slice(-30).map((m) => {
+function toContents(messages) {
+  return messages.slice(-20).map((m) => {
     const parts = [];
     for (const f of m.files || []) {
-      if (IMG.includes(f.type))
-        parts.push({ type: "image", source: { type: "base64", media_type: f.type, data: f.data } });
-      else if (f.type === "application/pdf")
-        parts.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: f.data } });
+      if (IMG.includes(f.type) || f.type === "application/pdf")
+        parts.push({ inlineData: { mimeType: f.type, data: f.data } });
     }
-    parts.push({ type: "text", text: m.text?.trim() || "(ดูไฟล์ที่แนบ)" });
-    return { role: m.role, content: parts };
+    parts.push({ text: m.text?.trim() || "(ดูไฟล์ที่แนบ)" });
+    return { role: m.role === "assistant" ? "model" : "user", parts };
   });
 }
 
@@ -58,18 +56,17 @@ app.post("/api/chat", limiter, async (req, res) => {
   const send = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
 
   try {
-    const stream = client.messages.stream({
+    const stream = await ai.models.generateContentStream({
       model: MODEL,
-      max_tokens: 2000,
-      system: SYSTEM,
-      messages: toApiMessages(messages),
+      contents: toContents(messages),
+      config: { systemInstruction: SYSTEM, maxOutputTokens: 2000 },
     });
-    stream.on("text", (t) => send({ t }));
-    await stream.finalMessage();
+    for await (const chunk of stream) if (chunk.text) send({ t: chunk.text });
     send({ done: true });
   } catch (e) {
     console.error(e);
-    send({ error: "ขออภัย NOVI ติดขัดชั่วคราว ลองใหม่อีกครั้งนะครับ" });
+    const busy = e?.status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(String(e?.message));
+    send({ error: busy ? "ตอนนี้มีคนใช้เยอะ โควตาเต็มชั่วคราว รอสักครู่แล้วลองใหม่นะครับ" : "ขออภัย NOVI ติดขัดชั่วคราว ลองใหม่อีกครั้งนะครับ" });
   }
   res.end();
 });
