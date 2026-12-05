@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVI AI – Your Smart AI Assistant</title>
+<link rel="icon" href="face.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#030a24;--panel:#081542;--line:#17306e;--blue:#1e6bff;--cyan:#5ee7ff;--ink:#eaf1ff;--mute:#8fa3d6;--user:#1a4fd6}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(1200px 600px at 20% -10%,#0b2a8f55,transparent),var(--bg);color:var(--ink);font:16px/1.65 "Noto Sans Thai",system-ui,sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--line);background:#030a24cc;backdrop-filter:blur(8px)}
+header img{height:40px;display:block}
+header span{color:var(--mute);font-size:14px;margin-left:auto}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+#chat{flex:1;overflow-y:auto;padding:20px 16px 8px}
+.wrap{max-width:760px;margin:0 auto}
+#hero{text-align:center;padding:12px 0 8px}
+#hero .m{width:min(360px,80%);aspect-ratio:780/870;object-fit:cover;object-position:center;-webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent);mask-image:radial-gradient(closest-side,#000 62%,transparent)}
+#hero h1{margin:0;font-size:26px}
+#hero p{margin:6px 0 18px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chips button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px}
+.chips button:hover{border-color:var(--cyan)}
+.row{display:flex;gap:10px;margin:14px 0;align-items:flex-start}
+.row.u{justify-content:flex-end}
+.av{width:36px;height:36px;border-radius:50%;object-fit:cover;object-position:center 30%;flex:none;border:1px solid var(--blue);background:#fff}
+.b{max-width:min(620px,86%);padding:10px 14px;border-radius:16px;overflow-wrap:anywhere}
+.u .b{background:var(--user);border-bottom-right-radius:4px;white-space:pre-wrap}
+.n .b{background:var(--panel);border:1px solid var(--line);border-top-left-radius:4px}
+.b p{margin:0 0 .7em}.b p:last-child{margin:0}
+.b ul,.b ol{margin:.2em 0 .7em;padding-left:1.4em}
+.b h3,.b h4{margin:.6em 0 .3em}
+.b code{background:#020718;padding:1px 6px;border-radius:5px;font-size:.9em}
+.b pre{background:#020718;border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto;margin:.5em 0}
+.b pre code{background:none;padding:0}
+.tldr{border-left:3px solid var(--cyan);background:#5ee7ff14;padding:8px 12px;border-radius:0 10px 10px 0;margin-bottom:.8em!important}
+.tldr b{color:var(--cyan)}
+.files{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.files img{height:64px;border-radius:8px}
+.pill{background:#ffffff1f;border-radius:8px;padding:2px 8px;font-size:13px}
+.dots span{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:var(--cyan);animation:d 1s infinite}
+.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}
+@keyframes d{50%{transform:translateY(-4px);opacity:.4}}
+.err{color:#ff9aa8}
+footer{padding:8px 16px 12px}
+#tray{display:flex;gap:8px;flex-wrap:wrap}
+#tray .pill{background:var(--panel);border:1px solid var(--line);display:flex;gap:6px;align-items:center;margin-bottom:8px}
+#tray button{background:none;border:0;color:var(--mute);padding:0}
+form{display:flex;gap:8px;align-items:flex-end;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:8px}
+form:focus-within{border-color:var(--cyan)}
+textarea{flex:1;resize:none;background:none;border:0;color:var(--ink);font:inherit;max-height:160px;padding:6px 4px}
+textarea:focus{outline:none}
+.ic{background:none;border:0;color:var(--cyan);font-size:22px;width:38px;height:38px;border-radius:50%}
+.ic:hover{background:#ffffff14}
+#send{background:linear-gradient(135deg,var(--blue),var(--cyan));color:#02123a;font-weight:700;border:0;border-radius:12px;padding:0 16px;height:38px}
+#send:disabled{opacity:.5;cursor:not-allowed}
+.note{text-align:center;color:var(--mute);font-size:12px;margin:8px 0 0}
+@media (prefers-reduced-motion:reduce){.dots span{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <img src="logo.png" alt="NOVI AI">
+  <span>Your Smart AI Assistant</span>
+</header>
+
+<main id="chat"><div class="wrap" id="log">
+  <section id="hero">
+    <img class="m" src="mascot.png" alt="NOVI มาสคอตหุ่นยนต์">
+    <h1>สวัสดีครับ ผมโนวี่</h1>
+    <p>ถามได้ทุกเรื่อง หรือแนบรูป/PDF ให้ผมช่วยอ่านและสรุปได้เลย</p>
+    <div class="chips">
+      <button>อธิบายเรื่องหลุมดำให้เข้าใจง่าย ๆ</button>
+      <button>ช่วยเขียนอีเมลลางานแบบสุภาพ</button>
+      <button>สอนเขียน Python เบื้องต้น</button>
+      <button>วางแผนเที่ยวภูเก็ต 3 วัน</button>
+    </div>
+  </section>
+</div></main>
+
+<footer><div class="wrap">
+  <div id="tray"></div>
+  <form id="f">
+    <button type="button" class="ic" id="att" title="แนบรูปหรือ PDF" aria-label="แนบไฟล์">📎</button>
+    <input type="file" id="file" accept="image/*,application/pdf" multiple hidden>
+    <textarea id="q" rows="1" placeholder="พิมพ์ข้อความถึง NOVI…" aria-label="ข้อความ"></textarea>
+    <button id="send" type="submit">ส่ง</button>
+  </form>
+  <p class="note">NOVI อาจตอบผิดพลาดได้ ตรวจสอบข้อมูลสำคัญอีกครั้งก่อนใช้งานนะครับ</p>
+</div></footer>
+
+<script>
+const $=s=>document.querySelector(s);
+const log=$("#log"),q=$("#q"),tray=$("#tray"),send=$("#send");
+let history=[],pending=[],busy=false;
+const MAX_FILES=4,MAX_MB=12;
+
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function inline(s){return esc(s).replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>").replace(/(^|[\s(])\*([^*\n]+)\*/g,"$1<i>$2</i>").replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener" style="color:var(--cyan)">$1</a>')}
+function md(src){
+  const parts=src.split(/```/);let html="";
+  parts.forEach((p,i)=>{
+    if(i%2){html+="<pre><code>"+esc(p.replace(/^[^\n]*\n/,""))+"</code></pre>";return}
+    let list=null;
+    const close=()=>{if(list){html+=`</${list}>`;list=null}};
+    p.split("\n").forEach(line=>{
+      let m;
+      if(m=line.match(/^\s*[-*•]\s+(.*)/)){if(list!=="ul"){close();html+="<ul>";list="ul"}html+="<li>"+inline(m[1])+"</li>"}
+      else if(m=line.match(/^\s*\d+[.)]\s+(.*)/)){if(list!=="ol"){close();html+="<ol>";list="ol"}html+="<li>"+inline(m[1])+"</li>"}
+      else if(m=line.match(/^#{1,4}\s+(.*)/)){close();html+="<h3>"+inline(m[1])+"</h3>"}
+      else if(!line.trim()){close()}
+      else{close();html+="<p>"+inline(line)+"</p>"}
+    });close();
+  });
+  return html.replace(/<p>(\**TL;DR:?\**)(.*?)<\/p>/i,(_,a,b)=>`<p class="tldr"><b>TL;DR</b>${b.replace(/^\**:?\**/,"")}</p>`);
+}
+
+function addRow(role,html){
+  $("#hero")?.remove();
+  const r=document.createElement("div");r.className="row "+(role==="user"?"u":"n");
+  r.innerHTML=(role==="user"?"":'<img class="av" src="face.png" alt="NOVI">')+'<div class="b"></div>';
+  r.querySelector(".b").innerHTML=html;log.append(r);
+  $("#chat").scrollTop=$("#chat").scrollHeight;return r.querySelector(".b");
+}
+
+function renderTray(){
+  tray.innerHTML="";
+  pending.forEach((f,i)=>{const p=document.createElement("span");p.className="pill";p.textContent=(f.type==="application/pdf"?"📄 ":"🖼️ ")+f.name+" ";
+    const x=document.createElement("button");x.textContent="✕";x.setAttribute("aria-label","เอาออก");x.onclick=()=>{pending.splice(i,1);renderTray()};p.append(x);tray.append(p)});
+}
+const toB64=f=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(",")[1]);r.onerror=no;r.readAsDataURL(f)});
+async function addFiles(list){
+  for(const f of list){
+    const okType=f.type.startsWith("image/")||f.type==="application/pdf";
+    if(!okType){alert("รองรับเฉพาะรูปภาพและไฟล์ PDF ครับ");continue}
+    if(f.size>MAX_MB*1048576){alert(`ไฟล์ ${f.name} ใหญ่เกิน ${MAX_MB} MB`);continue}
+    if(pending.length>=MAX_FILES){alert(`แนบได้สูงสุด ${MAX_FILES} ไฟล์`);break}
+    const type=["image/png","image/jpeg","image/gif","image/webp","application/pdf"].includes(f.type)?f.type:null;
+    if(!type){alert("รูปแบบรูปที่รองรับ: PNG, JPG, GIF, WEBP");continue}
+    pending.push({name:f.name,type,data:await toB64(f)});
+  }
+  renderTray();
+}
+$("#att").onclick=()=>$("#file").click();
+$("#file").onchange=e=>{addFiles([...e.target.files]);e.target.value=""};
+q.addEventListener("paste",e=>{const fs=[...e.clipboardData.files];if(fs.length){e.preventDefault();addFiles(fs)}});
+q.addEventListener("input",()=>{q.style.height="auto";q.style.height=q.scrollHeight+"px"});
+q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("#f").requestSubmit()}});
+document.addEventListener("click",e=>{if(e.target.closest(".chips button")){q.value=e.target.textContent;$("#f").requestSubmit()}});
+
+$("#f").onsubmit=async e=>{
+  e.preventDefault();
+  const text=q.value.trim();
+  if(busy||(!text&&!pending.length))return;
+  busy=true;send.disabled=true;
+  const files=pending;pending=[];renderTray();q.value="";q.style.height="auto";
+  const thumbs=files.map(f=>f.type==="application/pdf"?`<span class="pill">📄 ${esc(f.name)}</span>`:`<img src="data:${f.type};base64,${f.data}" alt="">`).join("");
+  addRow("user",(thumbs?`<div class="files">${thumbs}</div>`:"")+esc(text));
+  history.push({role:"user",text,files});
+  const box=addRow("novi",'<span class="dots"><span></span><span></span><span></span></span>');
+  let acc="";
+  try{
+    const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:history})});
+    if(!res.ok){const j=await res.json().catch(()=>({}));throw new Error(j.error||"เกิดข้อผิดพลาด")}
+    const rd=res.body.getReader(),dec=new TextDecoder();let buf="";
+    while(true){
+      const {done,value}=await rd.read();if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      const evs=buf.split("\n\n");buf=evs.pop();
+      for(const ev of evs){
+        const j=JSON.parse(ev.replace(/^data: /,""));
+        if(j.t){acc+=j.t;box.innerHTML=md(acc);$("#chat").scrollTop=$("#chat").scrollHeight}
+        if(j.error)throw new Error(j.error);
+      }
+    }
+    history.push({role:"assistant",text:acc});
+    // ไฟล์เก่าไม่ต้องส่งซ้ำทุกรอบ เพื่อประหยัด (เก็บเฉพาะข้อความ)
+    history.forEach(m=>{if(m!==history[history.length-2])m.files=[]});
+  }catch(err){
+    box.innerHTML=(acc?md(acc)+"<br>":"")+`<span class="err">${esc(err.message)}</span>`;
+    if(!acc)history.pop();
+  }
+  busy=false;send.disabled=false;q.focus();
+};
+</script>
+</body>
+</html>
