@@ -61,10 +61,38 @@ textarea:focus{outline:none}
 #send:disabled{opacity:.5;cursor:not-allowed}
 .note{text-align:center;color:var(--mute);font-size:12px;margin:8px 0 0}
 @media (prefers-reduced-motion:reduce){.dots span{animation:none}}
+body{flex-direction:row}
+#app{flex:1;display:flex;flex-direction:column;min-width:0;height:100%}
+#side{width:270px;flex:none;background:#020718;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:12px;gap:10px;height:100%}
+#newchat{background:linear-gradient(135deg,var(--blue),var(--cyan));color:#02123a;font-weight:700;border:0;border-radius:12px;padding:10px;width:100%}
+#side h2{font-size:12px;color:var(--mute);margin:6px 4px 0;font-weight:500}
+#list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.it{display:flex;align-items:center;gap:4px;border-radius:10px;padding:0 4px 0 0}
+.it:hover,.it.on{background:var(--panel)}
+.it .t{flex:1;text-align:left;background:none;border:0;color:var(--ink);padding:9px 10px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it .x{background:none;border:0;color:var(--mute);padding:4px 8px;opacity:0;font-size:14px}
+.it:hover .x,.it.on .x,.it .x:focus-visible{opacity:1}
+.empty{color:var(--mute);font-size:13px;padding:8px 10px}
+#menu{display:none;background:none;border:0;color:var(--cyan);font-size:24px;padding:0 6px}
+#veil{display:none}
+@media (max-width:760px){
+ #side{position:fixed;left:0;top:0;z-index:20;transform:translateX(-100%);transition:transform .2s}
+ #side.open{transform:none}
+ #side.open+#veil{display:block;position:fixed;inset:0;background:#0009;z-index:10}
+ #menu{display:block}
+}
 </style>
 </head>
 <body>
+<aside id="side">
+  <button id="newchat">＋ แชตใหม่</button>
+  <h2>ประวัติการแชต</h2>
+  <div id="list"></div>
+</aside>
+<div id="veil"></div>
+<div id="app">
 <header>
+  <button id="menu" aria-label="เมนู">☰</button>
   <img src="logo.png" alt="NOVI AI">
   <span>Your Smart AI Assistant</span>
 </header>
@@ -93,11 +121,55 @@ textarea:focus{outline:none}
   </form>
   <p class="note">NOVI อาจตอบผิดพลาดได้ ตรวจสอบข้อมูลสำคัญอีกครั้งก่อนใช้งานนะครับ</p>
 </div></footer>
+</div>
 
 <script>
 const $=s=>document.querySelector(s);
 const log=$("#log"),q=$("#q"),tray=$("#tray"),send=$("#send");
 let history=[],pending=[],busy=false;
+const KEY="novi_chats_v1",HERO=log.innerHTML;
+let chats=[],cur=null;
+try{chats=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){chats=[]}
+const slim=fs=>(fs||[]).map(f=>({name:f.name,type:f.type}));
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(chats.slice(0,50).map(c=>({id:c.id,title:c.title,updated:c.updated,messages:c.messages.map(m=>({role:m.role,text:m.text,files:slim(m.files)}))}))))}catch(e){}
+}
+function newChat(){
+  if(busy)return;
+  cur={id:Date.now().toString(36),title:"แชตใหม่",updated:Date.now(),messages:[]};
+  history=cur.messages;log.innerHTML=HERO;renderSide();closeSide();q.focus();
+}
+function openChat(id){
+  if(busy)return;
+  const c=chats.find(x=>x.id===id);if(!c)return;
+  cur=c;history=c.messages;log.innerHTML="";
+  history.forEach(m=>{
+    if(m.role==="user"){
+      const pills=(m.files||[]).map(f=>`<span class="pill">${f.type==="application/pdf"?"📄":"🖼️"} ${esc(f.name)}</span>`).join("");
+      addRow("user",(pills?`<div class="files">${pills}</div>`:"")+esc(m.text||""));
+    }else addRow("novi",md(m.text||""));
+  });
+  renderSide();closeSide();$("#chat").scrollTop=$("#chat").scrollHeight;
+}
+function delChat(id){
+  if(busy||!confirm("ลบแชตนี้ใช่ไหม?"))return;
+  chats=chats.filter(c=>c.id!==id);save();
+  if(cur&&cur.id===id)newChat();else renderSide();
+}
+function renderSide(){
+  const box=$("#list");box.innerHTML="";
+  if(!chats.length){box.innerHTML='<div class="empty">ยังไม่มีประวัติ เริ่มคุยกับโนวีได้เลย</div>';return}
+  [...chats].sort((a,b)=>b.updated-a.updated).forEach(c=>{
+    const d=document.createElement("div");d.className="it"+(cur&&c.id===cur.id?" on":"");
+    const t=document.createElement("button");t.className="t";t.textContent=c.title;t.title=c.title;t.onclick=()=>openChat(c.id);
+    const x=document.createElement("button");x.className="x";x.textContent="✕";x.setAttribute("aria-label","ลบแชต");x.onclick=()=>delChat(c.id);
+    d.append(t,x);box.append(d);
+  });
+}
+const closeSide=()=>$("#side").classList.remove("open");
+$("#menu").onclick=()=>$("#side").classList.add("open");
+$("#veil").onclick=closeSide;
+$("#newchat").onclick=newChat;
 const MAX_FILES=4,MAX_MB=12;
 
 const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -159,13 +231,15 @@ $("#f").onsubmit=async e=>{
   if(busy||(!text&&!pending.length))return;
   busy=true;send.disabled=true;
   const files=pending;pending=[];renderTray();q.value="";q.style.height="auto";
+  if(!chats.includes(cur)){chats.unshift(cur);cur.title=(text||files[0]?.name||"แชตใหม่").slice(0,40)}
+  cur.updated=Date.now();
   const thumbs=files.map(f=>f.type==="application/pdf"?`<span class="pill">📄 ${esc(f.name)}</span>`:`<img src="data:${f.type};base64,${f.data}" alt="">`).join("");
   addRow("user",(thumbs?`<div class="files">${thumbs}</div>`:"")+esc(text));
   history.push({role:"user",text,files});
   const box=addRow("novi",'<span class="dots"><span></span><span></span><span></span></span>');
   let acc="";
   try{
-    const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:history})});
+    const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:history.map(m=>({role:m.role,text:m.text,files:(m.files||[]).filter(f=>f.data)}))})});
     if(!res.ok){const j=await res.json().catch(()=>({}));throw new Error(j.error||"เกิดข้อผิดพลาด")}
     const rd=res.body.getReader(),dec=new TextDecoder();let buf="";
     while(true){
@@ -180,13 +254,14 @@ $("#f").onsubmit=async e=>{
     }
     history.push({role:"assistant",text:acc});
     // ไฟล์เก่าไม่ต้องส่งซ้ำทุกรอบ เพื่อประหยัด (เก็บเฉพาะข้อความ)
-    history.forEach(m=>{if(m!==history[history.length-2])m.files=[]});
+    history.forEach(m=>{if(m!==history[history.length-2])m.files=slim(m.files)});
   }catch(err){
     box.innerHTML=(acc?md(acc)+"<br>":"")+`<span class="err">${esc(err.message)}</span>`;
     if(!acc)history.pop();
   }
-  busy=false;send.disabled=false;q.focus();
+  busy=false;send.disabled=false;cur.updated=Date.now();save();renderSide();q.focus();
 };
+newChat();
 </script>
 </body>
 </html>
