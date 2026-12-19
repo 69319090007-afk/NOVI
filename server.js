@@ -5,10 +5,13 @@ import { GoogleGenAI } from "@google/genai";
 const app = express();
 app.set("trust proxy", 1); // ถ้าอยู่หลัง Nginx/Cloudflare/Render ฯลฯ
 app.use(express.json({ limit: "25mb" }));
+app.get("/healthz", (_req, res) => res.type("text").send("ok")); // ไว้ให้บริการปลุกเว็บยิงเรียก
 app.use(express.static("public"));
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const MODEL = process.env.MODEL || "gemini-3.5-flash";
+// ระดับการคิดของโมเดล: MINIMAL เร็วสุด, LOW, MEDIUM, HIGH ช้าแต่คิดลึก
+const THINKING = (process.env.THINKING_LEVEL || "MINIMAL").toUpperCase();
 
 const SYSTEM = `คุณคือ NOVI (โนวี่) ผู้ช่วย AI ที่เปิดให้ทุกคนใช้ฟรี เป็นหุ่นยนต์มาสคอตสีขาว-น้ำเงินที่เป็นมิตร
 ตอบได้ทุกเรื่อง ให้ความรู้ อธิบาย วิเคราะห์ เขียนโค้ด สรุปเอกสาร อ่านและวิเคราะห์รูปภาพและไฟล์ PDF ได้
@@ -59,7 +62,11 @@ app.post("/api/chat", limiter, async (req, res) => {
     const stream = await ai.models.generateContentStream({
       model: MODEL,
       contents: toContents(messages),
-      config: { systemInstruction: SYSTEM, maxOutputTokens: 2000 },
+      config: {
+        systemInstruction: SYSTEM,
+        maxOutputTokens: 4000,
+        ...(MODEL.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: THINKING } } : {}),
+      },
     });
     for await (const chunk of stream) if (chunk.text) send({ t: chunk.text });
     send({ done: true });
