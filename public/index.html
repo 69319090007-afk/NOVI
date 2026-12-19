@@ -81,6 +81,7 @@ body{flex-direction:row}
  #side.open+#veil{display:block;position:fixed;inset:0;background:#0009;z-index:10}
  #menu{display:block}
 }
+#toast{background:#ffd16622;border:1px solid #ffd166;color:#ffe29a;border-radius:10px;padding:6px 12px;font-size:13px;margin-bottom:8px}
 #modes{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}
 #modes button{flex:none;background:var(--panel);color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px}
 #modes button.on{color:#02123a;background:var(--cyan);border-color:var(--cyan);font-weight:700}
@@ -123,6 +124,7 @@ body{flex-direction:row}
 </div></main>
 
 <footer><div class="wrap">
+  <div id="toast" hidden></div>
   <div id="modes"></div>
   <div id="tray"></div>
   <form id="f">
@@ -313,14 +315,21 @@ $("#f").onsubmit=async e=>{
   busy=false;send.textContent="ส่ง";cur.updated=Date.now();save();renderSide();q.focus();
 };
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function toast(t){const e=$("#toast");e.textContent=t;e.hidden=!t;clearTimeout(toast.t);if(t)toast.t=setTimeout(()=>e.hidden=true,6000)}
 if(SR){
   const mic=$("#mic");mic.hidden=false;let rec=null;
   const stop=()=>{rec=null;mic.classList.remove("rec")};
+  const WHY={"not-allowed":"ไมค์ถูกบล็อก: กดไอคอนข้างช่องที่อยู่เว็บด้านบน แล้วเลือกอนุญาตไมโครโฟน","service-not-allowed":"เบราว์เซอร์หรือเครื่องนี้ไม่อนุญาตให้ใช้เสียง (เครื่องโรงเรียนอาจตั้งค่าบล็อกไว้)","no-speech":"ไม่ได้ยินเสียง ลองกดแล้วพูดใหม่อีกครั้ง","audio-capture":"ไม่พบไมโครโฟนในเครื่อง","network":"ใช้เสียงไม่ได้ เพราะเชื่อมต่อบริการแปลงเสียงของเบราว์เซอร์ไม่ได้","language-not-supported":"เบราว์เซอร์นี้ยังไม่รองรับเสียงภาษาไทย"};
   mic.onclick=()=>{
     if(rec){rec.stop();return}
-    const base=q.value?q.value+" ":"";rec=new SR();rec.lang="th-TH";rec.interimResults=true;
-    rec.onresult=e=>{q.value=base+[...e.results].map(r=>r[0].transcript).join("");q.dispatchEvent(new Event("input"))};
-    rec.onend=stop;rec.onerror=stop;mic.classList.add("rec");rec.start();
+    const base=q.value?q.value+" ":"";
+    try{
+      rec=new SR();rec.lang="th-TH";rec.interimResults=true;
+      rec.onresult=e=>{toast("");q.value=base+[...e.results].map(r=>r[0].transcript).join("");q.dispatchEvent(new Event("input"))};
+      rec.onend=stop;
+      rec.onerror=e=>{stop();if(e.error!=="aborted")toast(WHY[e.error]||"ใช้ไมค์ไม่ได้ ("+e.error+")")};
+      mic.classList.add("rec");toast("กำลังฟัง… พูดได้เลย");rec.start();
+    }catch(err){stop();toast("เริ่มใช้ไมค์ไม่ได้: "+(err.message||err))}
   };
 }
 renderModes();newChat();
