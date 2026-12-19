@@ -9,7 +9,7 @@ app.get("/healthz", (_req, res) => res.type("text").send("ok")); // ไว้ใ
 app.use(express.static("public"));
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-const MODEL = process.env.MODEL || "gemini-3.5-flash";
+const MODEL = process.env.MODEL || "gemini-3.1-flash-lite";
 // ระดับการคิดของโมเดล: MINIMAL เร็วสุด, LOW, MEDIUM, HIGH ช้าแต่คิดลึก
 const THINKING = (process.env.THINKING_LEVEL || "MINIMAL").toUpperCase();
 
@@ -59,6 +59,14 @@ app.post("/api/chat", limiter, async (req, res) => {
   res.flushHeaders();
   const send = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
 
+  // กันค้างเป็นนาที: ถ้า 30 วิแรกยังไม่มีคำตอบ หรือรวมเกิน 90 วิ ให้ตัดและแจ้งผู้ใช้
+  const ac = new AbortController();
+  let timedOut = false;
+  const cut = () => { timedOut = true; ac.abort(); };
+  const firstTimer = setTimeout(cut, 30000);
+  const hardTimer = setTimeout(cut, 90000);
+  res.on("close", () => { if (!res.writableEnded) ac.abort(); });
+
   const t0 = Date.now();
   let first = true;
   try {
@@ -68,20 +76,34 @@ app.post("/api/chat", limiter, async (req, res) => {
       config: {
         systemInstruction: SYSTEM,
         maxOutputTokens: 4000,
+        abortSignal: ac.signal,
         ...(MODEL.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: THINKING } } : {}),
       },
     });
     for await (const chunk of stream) {
       if (!chunk.text) continue;
-      if (first) { first = false; console.log(`[timing] ${MODEL} thinking=${THINKING} คำแรกมาใน ${Date.now() - t0} ms`); }
+      if (first) {
+        first = false;
+        clearTimeout(firstTimer);
+        console.log(`[timing] ${MODEL} thinking=${THINKING} คำแรกมาใน ${Date.now() - t0} ms`);
+      }
       send({ t: chunk.text });
     }
     console.log(`[timing] จบทั้งหมดใน ${Date.now() - t0} ms`);
     send({ done: true });
   } catch (e) {
-    console.error(e);
-    const busy = e?.status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(String(e?.message));
-    send({ error: busy ? "ตอนนี้มีคนใช้เยอะ โควตาเต็มชั่วคราว รอสักครู่แล้วลองใหม่นะครับ" : "ขออภัย NOVI ติดขัดชั่วคราว ลองใหม่อีกครั้งนะครับ" });
+    console.error(`[error] หลัง ${Date.now() - t0} ms:`, e?.status || "", String(e?.message || e).slice(0, 300));
+    const quota = e?.status === 429 || /quota|RESOURCE_EXHAUSTED/i.test(String(e?.message));
+    send({
+      error: timedOut
+        ? "NOVI ตอบช้าผิดปกติ ลองส่งอีกครั้งนะครับ"
+        : quota
+          ? "ตอนนี้มีคนใช้เยอะ โควตาเต็มชั่วคราว รอสักครู่แล้วลองใหม่นะครับ"
+          : "ขออภัย NOVI ติดขัดชั่วคราว ลองใหม่อีกครั้งนะครับ",
+    });
+  } finally {
+    clearTimeout(firstTimer);
+    clearTimeout(hardTimer);
   }
   res.end();
 });
