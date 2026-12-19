@@ -26,6 +26,15 @@ const SYSTEM = `คุณคือ NOVI (โนวี่) ผู้ช่วย 
 7. ปฏิเสธอย่างสุภาพเฉพาะเรื่องที่เป็นอันตรายร้ายแรง เช่น อาวุธ การทำร้ายผู้อื่น
 8. ตอนนี้คุณยังสร้างรูปภาพ วิดีโอ หรือเสียงไม่ได้ ถ้าถูกขอให้บอกตรง ๆ แล้วเสนอทางช่วยอื่น`;
 
+// โหมดการใช้งาน: ฝั่งเซิร์ฟเวอร์รับเฉพาะชื่อโหมดที่กำหนดไว้ ไม่รับข้อความจากหน้าเว็บ
+const MODE_PROMPTS = {
+  general: "",
+  tutor: "\n\nโหมดติวหนังสือ: อธิบายทีละขั้นตอนให้เข้าใจง่าย ยกตัวอย่างประกอบ และปิดท้ายด้วยคำถามทบทวน 1 ข้อ",
+  doc: "\n\nโหมดสรุปเอกสาร: สรุปจากไฟล์หรือรูปที่แนบเท่านั้น จัดเป็นหัวข้อสั้น ๆ ถ้าอ่านไฟล์ไม่ได้ให้บอกตรง ๆ ห้ามเดาเนื้อหาที่ไม่มีในไฟล์",
+  code: "\n\nโหมดเขียนโค้ด: ให้โค้ดที่รันได้ในบล็อกโค้ด อธิบายสั้น ๆ และบอกวิธีรัน",
+  write: "\n\nโหมดเขียนงาน: เขียนด้วยภาษาธรรมชาติ สละสลวย ถ้าเหมาะให้เสนอสำนวนทางเลือก 2 แบบ",
+};
+
 const limiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: Number(process.env.RATE_LIMIT_PER_HOUR || 20),
@@ -39,17 +48,17 @@ const IMG = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 function toContents(messages) {
   return messages.slice(-20).map((m) => {
     const parts = [];
-    for (const f of m.files || []) {
+    for (const f of (m.files || []).slice(0, 4)) {
       if (IMG.includes(f.type) || f.type === "application/pdf")
         parts.push({ inlineData: { mimeType: f.type, data: f.data } });
     }
-    parts.push({ text: m.text?.trim() || "(ดูไฟล์ที่แนบ)" });
+    parts.push({ text: (m.text || "").trim().slice(0, 8000) || "(ดูไฟล์ที่แนบ)" });
     return { role: m.role === "assistant" ? "model" : "user", parts };
   });
 }
 
 app.post("/api/chat", limiter, async (req, res) => {
-  const { messages } = req.body || {};
+  const { messages, mode } = req.body || {};
   if (!Array.isArray(messages) || !messages.length || messages.at(-1).role !== "user")
     return res.status(400).json({ error: "ข้อมูลไม่ถูกต้อง" });
 
@@ -74,7 +83,7 @@ app.post("/api/chat", limiter, async (req, res) => {
       model: MODEL,
       contents: toContents(messages),
       config: {
-        systemInstruction: SYSTEM,
+        systemInstruction: SYSTEM + (Object.hasOwn(MODE_PROMPTS, mode) ? MODE_PROMPTS[mode] : ""),
         maxOutputTokens: 4000,
         abortSignal: ac.signal,
         ...(MODEL.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: THINKING } } : {}),
