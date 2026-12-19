@@ -54,10 +54,13 @@ app.post("/api/chat", limiter, async (req, res) => {
     return res.status(400).json({ error: "ข้อมูลไม่ถูกต้อง" });
 
   res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("X-Accel-Buffering", "no");
   res.flushHeaders();
   const send = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
 
+  const t0 = Date.now();
+  let first = true;
   try {
     const stream = await ai.models.generateContentStream({
       model: MODEL,
@@ -68,7 +71,12 @@ app.post("/api/chat", limiter, async (req, res) => {
         ...(MODEL.startsWith("gemini-3") ? { thinkingConfig: { thinkingLevel: THINKING } } : {}),
       },
     });
-    for await (const chunk of stream) if (chunk.text) send({ t: chunk.text });
+    for await (const chunk of stream) {
+      if (!chunk.text) continue;
+      if (first) { first = false; console.log(`[timing] ${MODEL} thinking=${THINKING} คำแรกมาใน ${Date.now() - t0} ms`); }
+      send({ t: chunk.text });
+    }
+    console.log(`[timing] จบทั้งหมดใน ${Date.now() - t0} ms`);
     send({ done: true });
   } catch (e) {
     console.error(e);
